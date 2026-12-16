@@ -34,7 +34,7 @@ export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabe
         if(w>0&&c>0&&w>c) k=Math.min(k, (c-1)/w);
       });
       if(k>=0.999) break;
-      size=Math.max(7, size*k*0.98);
+      size=Math.max(9, size*k*0.98);
       frame.style.fontSize=size+'px';
     }
   }

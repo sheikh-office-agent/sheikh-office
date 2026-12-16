@@ -185,7 +185,7 @@ table.tbl th, table.tbl td { text-align: right; padding: 8px 6px; border-bottom:
 table.tbl th { color: var(--muted); font-weight: 600; font-size: 12px; }
 
 /* المصحف: ١٥ سطر منطقي في الصفحة، كل سطر بيتكسر طبيعي على عرض الشاشة */
-.mushaf .frame.lines { display: block; min-height: 0; padding: 10px 12px; }
+.mushaf .frame.lines { display: block; min-height: 0; padding: 10px 12px; overflow-x: auto; }
 .mline {
   font-family: 'Amiri Quran', 'Noto Naskh Arabic', serif;
   font-size: 18px; line-height: 1.95; direction: rtl;

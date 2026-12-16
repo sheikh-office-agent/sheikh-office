@@ -123,9 +123,10 @@ function renderErrors(){
 }
 function label(t){return {hifz:'حفظ',tajweed:'تجويد',tashkeel:'تشكيل أو نطق',hesitation:'تردد',verse_order:'ترتيب آيات',other:'أخرى'}[t]||t;}
 function save(){sessionStorage.setItem(KEY,JSON.stringify(state));paint();}
-let mode='start';
+let mode=(state.start&&!state.end)?'end':'start';
 words.forEach(w=>w.onclick=()=>{
-  if(mode==='start'||!state.start){state.start=w.dataset.word;state.end='';mode='end';}
+  if(!state.start||(state.start&&state.end)){state.start=w.dataset.word;state.end='';mode='end';}
+  else if(mode==='start'){state.start=w.dataset.word;state.end='';mode='end';}
   else if(mode==='end'){state.end=w.dataset.word;mode='start';}
   save();
 });

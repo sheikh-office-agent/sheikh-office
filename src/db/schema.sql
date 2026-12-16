@@ -525,3 +525,22 @@ INSERT INTO role_permissions (role_code, permission_code) VALUES
   ('sheikha', 'recitations.create'), ('sheikha', 'recitations.approve'),
   ('sheikha', 'progress.approve'),
   ('student', 'portal.self'), ('guardian', 'portal.self');
+
+-- ---------------------------------------------------------------------------
+-- 9. النسخ الاحتياطي (محطة ٤)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS backups (
+  id           bigserial PRIMARY KEY,
+  taken_at     timestamptz NOT NULL DEFAULT now(),
+  kind         text NOT NULL DEFAULT 'manual' CHECK (kind IN ('manual', 'daily')),
+  taken_by     uuid REFERENCES users(id),
+  tables_count int NOT NULL,
+  rows_count   bigint NOT NULL,
+  checksum     text NOT NULL,
+  quran_checksum text,
+  payload_gz   text NOT NULL,
+  verified_at  timestamptz,
+  verify_note  text
+);
+CREATE INDEX IF NOT EXISTS backups_taken_idx ON backups (taken_at DESC);

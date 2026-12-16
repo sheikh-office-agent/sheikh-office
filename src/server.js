@@ -13,6 +13,15 @@ import { shell, esc, errorPage, loginPage, fmtNum } from './web/layout.js';
 import { sheikhHome, sessionPage, recitationPage, approvePage, studentFilePage } from './web/pages-sheikh.js';
 import { adminHome, auditPage, lateEditsPage, studentsListPage, guardianEntry, portalPage, mePage } from './web/pages-admin.js';
 import { adminStudentsPage, newStudentPage, studentEditPage, adminGroupsPage } from './web/pages-admin2.js';
+import { pageData, surahIndex, juzPages, pageOfVerse } from './services/mushaf.js';
+import { mushafPage } from './web/pages-mushaf.js';
+import { progressOverview, cancelProgressEntry } from './services/progress.js';
+import { progressPage } from './web/pages-progress.js';
+import { REPORTS, runReport, defaultPeriod } from './services/reports.js';
+import { reportsPage } from './web/pages-reports.js';
+import { reportPdf } from './services/pdf.js';
+import { securityPage } from './web/pages-security.js';
+import { createSnapshot, listSnapshots, verifySnapshot, ensureDailySnapshot, decodeSnapshot } from './services/backup.js';
 import { createStudent, updateStudent, changeStudentStatus, moveStudentGroup, createGroup, assignSupervisor, listGroupsWithTeachers, listTeachers, isAdmin } from './services/admin.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -20,10 +29,31 @@ const app = express();
 const db = await openDb();
 const PAGE_COUNT = 604;
 
+// نسخة يومية: بتحاول مرة عند التشغيل وكل ٦ ساعات؛ على الخطة المجانية الموقع بينام، فبتتعمل أول فتحة في اليوم.
+async function dailyBackup() {
+  try {
+    const snap = await ensureDailySnapshot(db);
+    if (snap) console.log(`[backup] نسخة يومية #${snap.id} · ${snap.rows} صف`);
+  } catch (err) { console.error('[backup] فشلت النسخة اليومية:', err.message); }
+}
+dailyBackup();
+setInterval(dailyBackup, 6 * 3600 * 1000).unref?.();
+
 app.set('trust proxy', true);
 app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 app.use(express.static(path.join(here, '..', 'public'), { maxAge: '1h' }));
-app.use((req, _res, next) => { req.cookies = parseCookies(req.headers.cookie || ''); next(); });
+app.use((req, res, next) => { req.cookies = parseCookies(req.headers.cookie || ''); next(); });
+
+// رؤوس أمان: منع التضمين في إطار، منع تخمين النوع، سياسة محتوى محلية، وHSTS على HTTPS.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self'; form-action 'self'; frame-ancestors 'none'");
+  if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  next();
+});
 
 // CSRF: أي POST لازم يكون من نفس الأصل.
 app.use((req, res, next) => {
@@ -62,7 +92,7 @@ app.post('/login', async (req, res, next) => {
   try {
     const result = await login(db, { username: req.body.username, password: req.body.password, ip: req.ip, userAgent: req.headers['user-agent'] });
     if (!result.ok) return send(res, loginPage({ error: result.message }), 401);
-    setCookie(res, SESSION_COOKIE, result.token, { maxAgeSeconds: 8 * 3600 });
+    setCookie(res, SESSION_COOKIE, result.token, { maxAgeSeconds: 8 * 3600, secure: Boolean(req.secure) });
     res.redirect(req.body.next && req.body.next.startsWith('/') ? req.body.next : '/');
   } catch (err) { next(err); }
 });
@@ -218,8 +248,12 @@ app.get('/sessions/:id/students/:studentId', async (req, res, next) => {
       `SELECT * FROM recitation_sessions WHERE student_id = $1 AND session_id = $2 AND status = 'draft' ORDER BY created_at DESC LIMIT 1`,
       [student.id, session.id])).rows[0];
     const errors = draft ? (await db.query(
-      `SELECT e.*, w.text AS word_text FROM recitation_errors e JOIN quran_words w ON w.id = e.word_id
-        WHERE e.recitation_session_id = $1 ORDER BY e.id`, [draft.id])).rows : [];
+      `SELECT e.*, w.text AS word_text, v.verse_key, s.name_arabic AS surah_name, w.position
+         FROM recitation_errors e
+         JOIN quran_words w ON w.id = e.word_id
+         JOIN quran_verses v ON v.id = w.verse_id
+         JOIN quran_surahs s ON s.id = v.surah_id
+        WHERE e.recitation_session_id = $1 ORDER BY w.position`, [draft.id])).rows : [];
     let page = Number(req.query.page);
     if (!page) {
       const frontier = progress.frontier_verse;
@@ -295,6 +329,157 @@ app.post('/sessions/:id/approve', async (req, res, next) => {
     }
     const msg = `${ok} جلسة اتعمدت.${failed.length ? ' فشل: ' + failed.join(' | ') : ''}`;
     res.redirect(`/sessions/${session.id}/approve?${failed.length ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
+  } catch (err) { next(err); }
+});
+
+// ---------------------------------------------------------------- المصحف
+
+app.get('/mushaf', async (req, res, next) => {
+  try {
+    const user = need(req);
+    const surahs = await surahIndex(db);
+    const juz = await juzPages(db);
+    let page = Number(req.query.page);
+    if (!page && req.query.surah) {
+      const s = surahs.find((x) => String(x.id) === String(req.query.surah));
+      page = s ? s.first_page : null;
+    }
+    const data = await pageData(db, page || 1);
+    const f = flash(req);
+    send(res, mushafPage({
+      user, verses: data.verses, page: data.page, surahs, juz,
+      backHref: isTeacher(user) ? '/sheikh' : isAdminUser(user) ? '/admin' : null,
+      backLabel: isTeacher(user) ? 'الحصص' : 'الإدارة',
+      flash: f.ok, error: f.err,
+    }));
+  } catch (err) { next(err); }
+});
+
+app.get('/admin/progress', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'الصفحة دي للإدارة.');
+    const overview = await progressOverview(db);
+    const f = flash(req);
+    send(res, progressPage({ user, overview, flash: f.ok, error: f.err }));
+  } catch (err) { next(err); }
+});
+
+app.post('/admin/progress/:id/cancel', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'إلغاء اعتماد حفظ للإدارة بس.');
+    const out = await db.transaction((tx) => cancelProgressEntry(tx, { entryId: Number(req.params.id), actor: user, req }));
+    const msg = `الاعتماد اتلغى. الرصيد بقى ${fmtNum(out.progress.juzCompleted)} جزء، والمستوى ${out.progress.levelName || 'تحت الجزء'}.`;
+    res.redirect(`/admin/progress?ok=${encodeURIComponent(msg)}`);
+  } catch (err) { next(err); }
+});
+
+// ---------------------------------------------------------------- الأمان والنسخ
+
+app.get('/admin/security', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'الصفحة دي للإدارة.');
+    const failed = (await db.query(
+      `SELECT count(*)::int AS n FROM login_events WHERE outcome IN ('bad_password','unknown_user') AND created_at > now() - interval '24 hours'`)).rows[0].n;
+    const locked = (await db.query(
+      `SELECT count(DISTINCT username_attempted)::int AS n FROM login_events
+        WHERE outcome = 'locked' AND created_at > now() - interval '1 hour'`)).rows[0].n;
+    const snapshots = await listSnapshots(db);
+    const info = {
+      https: Boolean(req.secure),
+      protocol: req.secure ? 'HTTPS' : 'HTTP',
+      cookieFlags: 'HttpOnly · SameSite=Lax' + (req.secure ? ' · Secure' : ''),
+      idleMinutes: 30,
+      failedLogins: failed,
+      lockedUsers: locked,
+    };
+    const f = flash(req);
+    send(res, securityPage({ user, info, snapshots, lastVerify: null, flash: f.ok, error: f.err }));
+  } catch (err) { next(err); }
+});
+
+app.post('/admin/security/backup', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'النسخ للإدارة.');
+    const snap = await createSnapshot(db, { actor: user, kind: 'manual' });
+    await writeAudit(db, { actor: user, action: 'backup.created', entityType: 'backup', entityId: String(snap.id),
+      newValues: { rows: snap.rows, tables: snap.tables, checksum: snap.checksum.slice(0, 16) }, req });
+    res.redirect(`/admin/security?ok=${encodeURIComponent(`النسخة اتخدت: ${snap.rows} صف من ${snap.tables} جدول.`)}`);
+  } catch (err) { next(err); }
+});
+
+app.post('/admin/security/backup/:id/verify', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'اختبار الاستعادة للإدارة.');
+    const out = await verifySnapshot(db, Number(req.params.id));
+    await writeAudit(db, { actor: user, action: 'backup.verified', entityType: 'backup', entityId: req.params.id,
+      newValues: { ok: out.ok, note: out.note }, req });
+    res.redirect(`/admin/security?${out.ok ? 'ok' : 'err'}=${encodeURIComponent(`اختبار الاستعادة: ${out.note}`)}`);
+  } catch (err) { next(err); }
+});
+
+app.get('/admin/security/backup/:id/download', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'النسخ للإدارة.');
+    const row = (await db.query('SELECT * FROM backups WHERE id = $1', [Number(req.params.id)])).rows[0];
+    if (!row) throw new HttpError(404, 'النسخة مش موجودة.');
+    const payload = decodeSnapshot(row);
+    const body = JSON.stringify({ id: row.id, taken_at: row.taken_at, checksum: row.checksum, quran_checksum: row.quran_checksum, data: payload });
+    await writeAudit(db, { actor: user, action: 'backup.downloaded', entityType: 'backup', entityId: String(row.id), req });
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="backup-${row.id}.json"`);
+    res.end(body);
+  } catch (err) { next(err); }
+});
+
+// ---------------------------------------------------------------- التقارير
+
+async function loadReportFilters(req) {
+  const period = defaultPeriod();
+  return {
+    type: String(req.query.type || 'students'),
+    from: String(req.query.from || period.from),
+    to: String(req.query.to || period.to),
+    group: req.query.group ? String(req.query.group) : '',
+  };
+}
+
+app.get('/admin/reports', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'التقارير للإدارة.');
+    const filters = await loadReportFilters(req);
+    const groups = (await db.query('SELECT id, name, code FROM groups ORDER BY code')).rows;
+    let report = null;
+    if (req.query.type || req.query.from || req.query.to) {
+      report = await runReport(db, { type: filters.type, from: filters.from, to: filters.to, groupId: filters.group || null });
+    }
+    const f = flash(req);
+    send(res, reportsPage({ user, groups, filters, report, flash: f.ok, error: f.err }));
+  } catch (err) { next(err); }
+});
+
+app.get('/admin/reports/pdf', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'التقارير للإدارة.');
+    const filters = await loadReportFilters(req);
+    const report = await runReport(db, { type: filters.type, from: filters.from, to: filters.to, groupId: filters.group || null });
+    const buf = await reportPdf(report, {
+      office: 'مكتب الشيخ أحمد نورالدين السعدني',
+      actorName: user.full_name,
+      generatedAt: new Intl.DateTimeFormat('ar-EG-u-nu-latn', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Cairo' }).format(new Date()),
+    });
+    const name = `report-${report.code}-${report.period.from}_${report.period.to}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.setHeader('Content-Length', buf.length);
+    res.end(buf);
   } catch (err) { next(err); }
 });
 
@@ -511,7 +696,7 @@ app.post('/guardian', async (req, res, next) => {
     const code = String(req.body.code || '').trim().toUpperCase();
     const row = (await db.query('SELECT * FROM guardian_access_codes WHERE upper(code) = $1 AND is_active', [code])).rows[0];
     if (!row) return send(res, guardianEntry({ error: 'الكود غلط أو متوقف. كلّم المكتب.' }), 401);
-    setCookie(res, GUARDIAN_COOKIE, code, { maxAgeSeconds: 3600 });
+    setCookie(res, GUARDIAN_COOKIE, code, { maxAgeSeconds: 3600, secure: Boolean(req.secure) });
     res.redirect('/guardian/child');
   } catch (err) { next(err); }
 });

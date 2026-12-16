@@ -184,6 +184,27 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.tbl th, table.tbl td { text-align: right; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.tbl th { color: var(--muted); font-weight: 600; font-size: 12px; }
 
+/* المصحف: ١٥ سطر في الصفحة */
+.mushaf .frame.lines { grid-template-rows: repeat(15, minmax(0, 1fr)); min-height: 460px; gap: 0; padding: 10px 12px; }
+.mline {
+  font-family: 'Amiri Quran', 'Noto Naskh Arabic', serif;
+  font-size: 20px; line-height: 1.75; direction: rtl;
+  text-align: justify; text-align-last: justify; text-justify: inter-word;
+  display: flex; flex-wrap: wrap; align-content: center; justify-content: space-between;
+  gap: 0 2px; overflow: hidden;
+}
+.mline.last { justify-content: center; }
+.mline .dot { color: var(--gold); }
+.mline .ayah { align-self: center; }
+.surahband {
+  font-family: 'Cairo', sans-serif; font-size: 11px; font-weight: 700; color: var(--green);
+  background: #F4E7C6; border: 1px solid var(--gold); border-radius: 999px;
+  padding: 1px 8px; margin: 0 6px; white-space: nowrap;
+}
+.basmala { font-family: 'Amiri Quran', serif; font-size: 15px; color: var(--gold-deep); margin: 0 4px; white-space: nowrap; }
+.juzchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.juzchips .chip { text-decoration: none; }
+
 /* المصحف */
 .mushaf { background: #FCF8EF; border: 1px solid var(--gold); border-radius: 16px; padding: 12px; }
 .mushaf .frame {

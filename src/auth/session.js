@@ -8,7 +8,27 @@ export const IDLE_MINUTES = 30;
 
 const sha = (t) => createHash('sha256').update(t).digest('hex');
 
+export const MAX_FAILED = 8;
+export const LOCK_WINDOW_MINUTES = 15;
+
+/** قفل مؤقت بعد ٨ محاولات فاشلة في ١٥ دقيقة لنفس اسم المستخدم. */
+export async function recentFailures(db, username) {
+  const { rows } = await db.query(
+    `SELECT count(*)::int AS n FROM login_events
+      WHERE lower(username_attempted) = lower($1)
+        AND outcome IN ('bad_password','unknown_user','locked')
+        AND created_at > now() - ($2 || ' minutes')::interval`,
+    [username || '', String(LOCK_WINDOW_MINUTES)],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
 export async function login(db, { username, password, ip, userAgent }) {
+  const failures = await recentFailures(db, username);
+  if (failures >= MAX_FAILED) {
+    await db.query('INSERT INTO login_events (username_attempted, outcome, ip, user_agent) VALUES ($1,$2,$3,$4)', [username || '', 'locked', ip, userAgent]);
+    return { ok: false, message: `محاولات كتير فاشلة. استنى ${LOCK_WINDOW_MINUTES} دقيقة وجرب تاني.` };
+  }
   const { rows } = await db.query('SELECT * FROM users WHERE lower(username) = lower($1)', [username || '']);
   const user = rows[0];
   if (!user) {
@@ -56,8 +76,9 @@ export async function logout(db, token) {
   await db.query('UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = $1', [sha(token)]);
 }
 
-export function setCookie(res, name, value, { maxAgeSeconds } = {}) {
+export function setCookie(res, name, value, { maxAgeSeconds, secure = false } = {}) {
   const parts = [`${name}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (secure) parts.push('Secure');
   if (maxAgeSeconds) parts.push(`Max-Age=${maxAgeSeconds}`);
   res.append('Set-Cookie', parts.join('; '));
 }

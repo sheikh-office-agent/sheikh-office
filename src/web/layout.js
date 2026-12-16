@@ -48,6 +48,7 @@ function navFor(user) {
   if (user.role_code === 'sheikh' || user.role_code === 'sheikha') {
     return [
       { href: '/sheikh', label: 'الحصص', ico: ICON.book },
+      { href: '/mushaf', label: 'المصحف', ico: ICON.book },
       { href: '/students', label: 'الطلاب', ico: ICON.users },
       { href: '/me', label: 'حسابي', ico: ICON.user },
     ];
@@ -55,6 +56,9 @@ function navFor(user) {
   if (user.role_code === 'general_manager' || user.role_code === 'assistant_manager') {
     return [
       { href: '/admin', label: 'الإدارة', ico: ICON.bank },
+      { href: '/admin/progress', label: 'الحفظ', ico: ICON.book },
+      { href: '/admin/reports', label: 'التقارير', ico: ICON.receipt },
+      { href: '/admin/security', label: 'الأمان', ico: ICON.clock },
       { href: '/admin/audit', label: 'سجل المراجعة', ico: ICON.receipt },
       { href: '/admin/late-edits', label: 'تعديلات متأخرة', ico: ICON.clock },
       { href: '/me', label: 'حسابي', ico: ICON.user },

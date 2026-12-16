@@ -50,6 +50,10 @@ export function adminHome({ user, groups, stats, pendingLate, recentAudit }) {
         <div class="actions" style="flex-wrap:wrap">
           <a class="btn small" href="/admin/students">الطلاب</a>
           <a class="btn small" href="/admin/groups">المجموعات والإشراف</a>
+          <a class="btn small" href="/admin/progress">الحفظ والمستويات</a>
+          <a class="btn small" href="/admin/reports">التقارير</a>
+          <a class="btn small" href="/admin/security">الأمان والنسخ</a>
+          <a class="btn small" href="/mushaf">المصحف</a>
           <a class="btn small" href="/admin/audit">سجل المراجعة</a>
         </div>
       </div>

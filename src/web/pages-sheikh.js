@@ -83,10 +83,27 @@ function mushafBlock({ verses, page, pages, progress }) {
         <div class="tiny muted">صفحة ${page} من ${pages} · ${esc(verses[0]?.juz_number ? 'الجزء ' + verses[0].juz_number : '')}</div></div>
       <a class="btn small" href="?page=${Math.min(pages, page + 1)}">›</a>
     </div>
+    <div class="tiny muted" style="text-align:center;margin-bottom:6px"><a href="/mushaf?page=${page}">افتح المصحف كامل</a></div>
     <div class="frame"><div class="qtext">${rows}</div></div>
     <div class="attrib">النص القرآني من Quran Foundation Content API · مصحف المدينة ٦٠٤ صفحات · ١٥ سطرًا</div>
     ${progress?.frontier_verse ? `<div class="tiny muted" style="text-align:center;margin-top:4px">الطالب واقف عند ${esc(progress.frontier_verse)}</div>` : ''}
   </div>`;
+}
+
+function errorSummary(errors) {
+  const byVerse = new Map();
+  for (const e of errors || []) {
+    const key = `${e.verse_key}`;
+    if (!byVerse.has(key)) byVerse.set(key, { verseKey: e.verse_key, surah: e.surah_name, ayah: e.verse_key.split(':')[1], items: [] });
+    byVerse.get(key).items.push(e);
+  }
+  const rows = [...byVerse.values()];
+  if (!rows.length) return '';
+  return `<div class="card"><div class="head"><h2>ملخص الأخطاء</h2><span class="chip gold">${(errors || []).length} خطأ</span></div>
+    <div class="list">${rows.map((r) => `<div class="item" style="flex-direction:column;align-items:stretch">
+      <div class="title">${esc(r.surah)} · الآية ${esc(r.ayah)}</div>
+      <div class="errchips" style="margin-top:6px">${r.items.map((e) => `<span class="chip">${esc(e.word_text)} · ${esc(ERROR_TYPES.find((t) => t.code === e.error_type)?.name || e.error_type)}</span>`).join('')}</div>
+    </div>`).join('')}</div></div>`;
 }
 
 export function recitationPage({ user, session, student, verses, page, pages, progress, draft, errors, tab = 'mushaf', flash, error }) {
@@ -165,6 +182,7 @@ paint();`;
             <div class="errchips">${ERROR_TYPES.map((t) => `<button type="button" data-type="${t.code}">${esc(t.name)}</button>`).join('')}</div>
             <div class="sep"></div><div id="errlist" class="list"></div>
           </div>
+          ${errorSummary(errors)}
         </div>
         <div data-pane="eval" hidden>
           <div class="card">

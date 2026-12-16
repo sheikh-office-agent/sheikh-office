@@ -25,14 +25,18 @@ export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabe
   function fit(){
     frame.style.fontSize='';
     lines.forEach(function(l){ l.style.whiteSpace='nowrap'; });
-    var base=parseFloat(getComputedStyle(frame).fontSize)||18;
-    var k=1;
-    lines.forEach(function(l){
-      if(!l.textContent.trim()) return;
-      var w=l.scrollWidth, c=l.clientWidth;
-      if(w>0&&c>0) k=Math.min(k, c/w);
-    });
-    frame.style.fontSize=Math.max(9, base*k*0.99)+'px';
+    var size=parseFloat(getComputedStyle(frame).fontSize)||18;
+    for(var pass=0; pass<5; pass++){
+      var k=1;
+      lines.forEach(function(l){
+        if(!l.textContent.trim()) return;
+        var w=l.scrollWidth, c=l.clientWidth;
+        if(w>0&&c>0&&w>c) k=Math.min(k, (c-1)/w);
+      });
+      if(k>=0.999) break;
+      size=Math.max(7, size*k*0.98);
+      frame.style.fontSize=size+'px';
+    }
   }
   fit();
   window.addEventListener('resize', fit);

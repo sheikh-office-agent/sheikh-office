@@ -16,9 +16,31 @@ export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabe
     const cls = ['mline', heading ? 'head' : ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-line="${i + 1}">${tokens.map(tokenHtml).join(' ')}</div>`;
   }).join('');
+  // تظبيط المقاس: كل سطر من الخمسة عشر يفضل سطر واحد على عرض الشاشة زي صفحة المصحف.
+  const fitScript = `
+(function(){
+  var frame=document.querySelector('.mushaf .frame.lines');
+  if(!frame) return;
+  var lines=[].slice.call(frame.querySelectorAll('.mline'));
+  function fit(){
+    frame.style.fontSize='';
+    lines.forEach(function(l){ l.style.whiteSpace='nowrap'; });
+    var base=parseFloat(getComputedStyle(frame).fontSize)||18;
+    var k=1;
+    lines.forEach(function(l){
+      if(!l.textContent.trim()) return;
+      var w=l.scrollWidth, c=l.clientWidth;
+      if(w>0&&c>0) k=Math.min(k, c/w);
+    });
+    frame.style.fontSize=Math.max(9, base*k*0.99)+'px';
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+})();`;
   return shell({
     title: `المصحف · صفحة ${page}`,
-    user, active: '/mushaf',
+    user, active: '/mushaf', script: fitScript,
     body: `<div class="hero"><div class="kicker">${backHref ? `<a href="${esc(backHref)}">← ${esc(backLabel || 'رجوع')}</a>` : `مصحف المدينة · ${LINES_PER_PAGE} سطر`}</div>
         <h1>المصحف</h1>
         <div class="sub">${esc(summary.surahs.join(' · '))}${summary.juz ? ` · الجزء ${summary.juz}` : ''}</div></div>

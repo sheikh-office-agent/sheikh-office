@@ -10,7 +10,7 @@ export async function pageData(q, page) {
   const { rows } = await q.query(
     `SELECT v.verse_key, v.page_number, v.juz_number, v.hizb_number, v.rub_number, v.position,
             s.id AS surah_id, s.name_arabic AS surah_name,
-            json_agg(json_build_object('id', w.id, 'text', w.text) ORDER BY w.word_index) AS words
+            json_agg(json_build_object('id', w.id, 'text', w.text, 'line_number', w.line_number) ORDER BY w.word_index) AS words
        FROM quran_verses v
        JOIN quran_surahs s ON s.id = v.surah_id
        JOIN quran_words w ON w.verse_id = v.id
@@ -52,69 +52,39 @@ export async function pageOfWord(q, wordId) {
 }
 
 /**
- * توزيع الصفحة على ١٥ سطر بترتيب المصحف:
- * - عنوان السورة سطر لوحده، والبسملة سطر لوحده (ما عدا الفاتحة والتوبة).
- * - كل آية: كلماتها بالترتيب، ورقم الآية بعد آخر كلمة فيها — ما بيتفصلش عنها أبدًا.
- * - الآية الطويلة ممكن تتقسم على أكتر من سطر، ورقمها بيفضل مع آخر كلمة.
- * - ميزان السطر بيتحسب من الفاضل على السطور الفاضلة، فالصفحة بتتوزع بالتساوي.
+ * الصفحة من تخطيط المصحف الحقيقي: كل كلمة معاها رقم سطرها (١–١٥) من Quran Foundation
+ * (quran_words.line_number). مفيش أي تقدير: بنجمع كلمات كل سطر زي ما هي، ورقم الآية
+ * بيتحط بعد آخر كلمة فيها. السطور الفاضية فوق بداية السورة بتتشال بعنوان السورة والبسملة.
  */
 export function layoutLines(verses, lineCount = LINES_PER_PAGE) {
-  const tokens = [];
+  const lines = Array.from({ length: lineCount }, () => []);
+  const firstLineOfSurah = new Map();
+  let lastLine = 0;
+
   for (const v of verses) {
     const ws = v.words || [];
     const ayah = String(v.verse_key.split(':')[1]);
-    const surah = v.surah_name;
-    if (Number(ayah) === 1) {
-      const withBasmala = !['الفاتحة', 'التوبة'].includes(surah);
-      tokens.push({
-        kind: 'heading', text: surah, basmala: withBasmala,
-        weight: 46 + (withBasmala ? 34 : 0),
-      });
-    }
-    ws.forEach((w) => tokens.push({ kind: 'word', id: w.id, text: w.text, verseKey: v.verse_key, weight: w.text.length + 2 }));
-    tokens.push({ kind: 'ayah', text: ayah, verseKey: v.verse_key, weight: 5 });
+    ws.forEach((w, i) => {
+      const raw = Number(w.line_number);
+      const ln = raw >= 1 ? Math.min(lineCount, raw) - 1 : lastLine;
+      lastLine = ln;
+      if (i === 0 && ayah === '1' && !firstLineOfSurah.has(v.surah_name)) firstLineOfSurah.set(v.surah_name, ln);
+      lines[ln].push({ kind: 'word', id: w.id, text: w.text, verseKey: v.verse_key });
+      if (i === ws.length - 1) lines[ln].push({ kind: 'ayah', text: ayah, verseKey: v.verse_key });
+    });
   }
-  if (!tokens.length) return Array.from({ length: lineCount }, () => ({ tokens: [], weight: 0, target: 0 }));
 
-  const headingTokens = tokens.filter((t) => t.kind === 'heading');
-  const headingWeight = headingTokens.reduce((n, t) => n + t.weight, 0);
-  const textLines = Math.max(1, lineCount - headingTokens.length);
-  const textWeight = tokens.reduce((n, t) => n + t.weight, 0) - headingWeight;
-  const target = textWeight / textLines;
-
-  const lines = [];
-  let cur = [];
-  let curWeight = 0;
-  const pushLine = () => {
-    lines.push({ tokens: cur, weight: curWeight, target });
-    cur = [];
-    curWeight = 0;
-  };
-
-  for (const t of tokens) {
-    if (t.kind === 'heading') {
-      if (cur.length) pushLine();
-      lines.push({ tokens: [t], weight: t.weight, target: t.weight, heading: true });
-      continue;
+  for (const [surah, ln] of firstLineOfSurah) {
+    const above = ln - 1;
+    if (above < 0 || lines[above].length) continue;
+    const withBasmala = !['الفاتحة', 'التوبة'].includes(surah) && above - 1 >= 0 && !lines[above - 1].length;
+    if (withBasmala) {
+      lines[above - 1].push({ kind: 'heading', text: surah });
+      lines[above].push({ kind: 'basmala' });
+    } else {
+      lines[above].push({ kind: 'heading', text: surah });
     }
-    if (cur.length && curWeight + t.weight > target * 1.02 && lines.length < lineCount - 1) pushLine();
-    // رقم الآية ما يبدأش سطر لوحده: بينزل معاه آخر كلمة من السطر اللي قبله
-    if (t.kind === 'ayah' && !cur.length && lines.length) {
-      const prev = lines[lines.length - 1];
-      const lastTok = prev.tokens[prev.tokens.length - 1];
-      if (lastTok && lastTok.kind === 'word') {
-        prev.tokens.pop();
-        prev.weight -= lastTok.weight;
-        cur.push(lastTok);
-        curWeight += lastTok.weight;
-      }
-    }
-    cur.push(t);
-    curWeight += t.weight;
   }
-  if (cur.length) pushLine();
-
-  while (lines.length < lineCount) lines.push({ tokens: [], weight: 0, target: 0 });
   return lines;
 }
 

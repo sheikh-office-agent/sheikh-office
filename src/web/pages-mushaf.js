@@ -2,9 +2,8 @@ import { shell, esc } from './layout.js';
 import { PAGE_COUNT, LINES_PER_PAGE, layoutLines, pageSummary } from '../services/mushaf.js';
 
 function tokenHtml(t) {
-  if (t.kind === 'heading') {
-    return `<span class="surahband">سورة ${esc(t.text)}</span>${t.basmala ? ' <span class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</span>' : ''}`;
-  }
+  if (t.kind === 'heading') return `<span class="surahband">سورة ${esc(t.text)}</span>`;
+  if (t.kind === 'basmala') return '<span class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</span>';
   if (t.kind === 'ayah') return `<span class="ayah" data-verse="${esc(t.verseKey)}">${esc(t.text)}</span>`;
   return `<span class="word" data-word="${esc(t.id)}" data-verse="${esc(t.verseKey)}">${esc(t.text)}</span>`;
 }
@@ -12,12 +11,10 @@ function tokenHtml(t) {
 export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabel, flash, error }) {
   const lines = layoutLines(verses);
   const summary = pageSummary(verses);
-  const lastFilled = lines.reduce((n, l, i) => (l.tokens.length ? i : n), 0);
-  const rows = lines.map((line, i) => {
-    const heading = line.tokens.length > 0 && line.tokens.every((t) => t.kind === 'heading');
-    const short = !heading && line.weight < line.target * 0.55;
-    const cls = ['mline', heading ? 'head' : '', short ? 'short' : '', i === lastFilled ? 'last' : ''].filter(Boolean).join(' ');
-    return `<div class="${cls}" data-line="${i + 1}">${line.tokens.map(tokenHtml).join(' ')}</div>`;
+  const rows = lines.map((tokens, i) => {
+    const heading = tokens.length > 0 && tokens.every((t) => t.kind === 'heading' || t.kind === 'basmala');
+    const cls = ['mline', heading ? 'head' : ''].filter(Boolean).join(' ');
+    return `<div class="${cls}" data-line="${i + 1}">${tokens.map(tokenHtml).join(' ')}</div>`;
   }).join('');
   return shell({
     title: `المصحف · صفحة ${page}`,

@@ -52,36 +52,69 @@ export async function pageOfWord(q, wordId) {
 }
 
 /**
- * توزيع كلمات الصفحة على ١٥ سطر: كل سطر بياخد حصة من عدد الحروف،
- * وآخر كلمة في كل آية بتشيل علامة رقم الآية.
+ * توزيع الصفحة على ١٥ سطر بترتيب المصحف:
+ * - عنوان السورة سطر لوحده، والبسملة سطر لوحده (ما عدا الفاتحة والتوبة).
+ * - كل آية: كلماتها بالترتيب، ورقم الآية بعد آخر كلمة فيها — ما بيتفصلش عنها أبدًا.
+ * - الآية الطويلة ممكن تتقسم على أكتر من سطر، ورقمها بيفضل مع آخر كلمة.
+ * - ميزان السطر بيتحسب من الفاضل على السطور الفاضلة، فالصفحة بتتوزع بالتساوي.
  */
-export function layoutLines(verses) {
-  const words = [];
+export function layoutLines(verses, lineCount = LINES_PER_PAGE) {
+  const tokens = [];
   for (const v of verses) {
     const ws = v.words || [];
-    const firstOfSurah = Number(v.verse_key.split(':')[1]) === 1;
-    ws.forEach((w, i) => words.push({
-      id: w.id,
-      text: w.text,
-      verseKey: v.verse_key,
-      ayah: v.verse_key.split(':')[1],
-      surahName: v.surah_name,
-      surahStart: firstOfSurah && i === 0,
-      ayahEnd: i === ws.length - 1,
-    }));
+    const ayah = String(v.verse_key.split(':')[1]);
+    const surah = v.surah_name;
+    if (Number(ayah) === 1) {
+      const withBasmala = !['الفاتحة', 'التوبة'].includes(surah);
+      tokens.push({
+        kind: 'heading', text: surah, basmala: withBasmala,
+        weight: 46 + (withBasmala ? 34 : 0),
+      });
+    }
+    ws.forEach((w) => tokens.push({ kind: 'word', id: w.id, text: w.text, verseKey: v.verse_key, weight: w.text.length + 2 }));
+    tokens.push({ kind: 'ayah', text: ayah, verseKey: v.verse_key, weight: 5 });
   }
-  const lines = Array.from({ length: LINES_PER_PAGE }, () => []);
-  if (!words.length) return lines;
-  const weight = (w) => w.text.length + 2;
-  const total = words.reduce((n, w) => n + weight(w), 0);
-  const per = total / LINES_PER_PAGE;
-  let line = 0;
-  let acc = 0;
-  for (const w of words) {
-    lines[line].push(w);
-    acc += weight(w);
-    if (line < LINES_PER_PAGE - 1 && acc >= per * (line + 1)) line += 1;
+  if (!tokens.length) return Array.from({ length: lineCount }, () => ({ tokens: [], weight: 0, target: 0 }));
+
+  const headingTokens = tokens.filter((t) => t.kind === 'heading');
+  const headingWeight = headingTokens.reduce((n, t) => n + t.weight, 0);
+  const textLines = Math.max(1, lineCount - headingTokens.length);
+  const textWeight = tokens.reduce((n, t) => n + t.weight, 0) - headingWeight;
+  const target = textWeight / textLines;
+
+  const lines = [];
+  let cur = [];
+  let curWeight = 0;
+  const pushLine = () => {
+    lines.push({ tokens: cur, weight: curWeight, target });
+    cur = [];
+    curWeight = 0;
+  };
+
+  for (const t of tokens) {
+    if (t.kind === 'heading') {
+      if (cur.length) pushLine();
+      lines.push({ tokens: [t], weight: t.weight, target: t.weight, heading: true });
+      continue;
+    }
+    if (cur.length && curWeight + t.weight > target * 1.02 && lines.length < lineCount - 1) pushLine();
+    // رقم الآية ما يبدأش سطر لوحده: بينزل معاه آخر كلمة من السطر اللي قبله
+    if (t.kind === 'ayah' && !cur.length && lines.length) {
+      const prev = lines[lines.length - 1];
+      const lastTok = prev.tokens[prev.tokens.length - 1];
+      if (lastTok && lastTok.kind === 'word') {
+        prev.tokens.pop();
+        prev.weight -= lastTok.weight;
+        cur.push(lastTok);
+        curWeight += lastTok.weight;
+      }
+    }
+    cur.push(t);
+    curWeight += t.weight;
   }
+  if (cur.length) pushLine();
+
+  while (lines.length < lineCount) lines.push({ tokens: [], weight: 0, target: 0 });
   return lines;
 }
 

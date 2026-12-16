@@ -14,12 +14,10 @@ test('المصحف ٦٠٤ صفحة وكل صفحة بتتوزع على ١٥ سط
   const big = await pageData(db, 2);
   const lines = layoutLines(big.verses);
   assert.equal(lines.length, 15, '١٥ سطر بالظبط');
-  const words = lines.flat();
-  const expected = big.verses.reduce((n, v) => n + v.words.length, 0);
-  assert.equal(words.length, expected, 'كل كلمات الصفحة ظاهرة مرة واحدة');
-  const positions = words.map((w) => w.id);
-  assert.equal(new Set(positions).size, positions.length, 'مفيش كلمة متكررة');
-  assert.ok(lines.filter((l) => l.length).length >= 10, 'الصفحة مليانة سطور');
+  assert.equal(lines.filter((l) => l.tokens.length).length, 15, 'مفيش سطر فاضي');
+  const words = lines.flatMap((l) => l.tokens).filter((t) => t.kind === 'word');
+  const expected = big.verses.flatMap((v) => v.words);
+  assert.deepEqual(words.map((w) => w.id), expected.map((w) => w.id), 'كلمات الصفحة بترتيب المصحف');
 });
 
 test('الصفحة الأخيرة والحدود: ٦٠٤ و١ والترقيم برّه النطاق', async () => {
@@ -32,7 +30,25 @@ test('الصفحة الأخيرة والحدود: ٦٠٤ و١ والترقيم �
   assert.equal(zero.page, 1);
   const lines = layoutLines(last.verses);
   assert.equal(lines.length, 15);
-  assert.equal(lines.flat().length, last.verses.reduce((n, v) => n + v.words.length, 0));
+  assert.equal(lines.flatMap((l) => l.tokens).filter((t) => t.kind === 'word').length,
+    last.verses.reduce((n, v) => n + v.words.length, 0));
+});
+
+test('رقم الآية بعد آخر كلمة فيها، وعنوان السورة على سطر لوحده', async () => {
+  const page = await pageData(db, 604);
+  const lines = layoutLines(page.verses);
+  const tokens = lines.flatMap((l) => l.tokens);
+  const ayahTokens = tokens.filter((t) => t.kind === 'ayah');
+  assert.equal(ayahTokens.length, 15, '٤ + ٥ + ٦ آيات في الصفحة');
+  tokens.forEach((t, i) => {
+    if (t.kind !== 'ayah') return;
+    const prev = tokens[i - 1];
+    assert.equal(prev.kind, 'word', 'رقم الآية لازم ييجي بعد كلمة');
+    assert.equal(prev.verseKey, t.verseKey, 'رقم الآية لازم ييجي بعد آخر كلمة في نفس الآية');
+  });
+  const headings = tokens.filter((t) => t.kind === 'heading');
+  assert.deepEqual(headings.map((h) => h.text), ['الإخلاص', 'الفلق', 'الناس']);
+  assert.ok(headings.every((h) => h.basmala), 'بسملة مع كل سورة ما عدا الفاتحة والتوبة');
 });
 
 test('فهرس السور والجزء والصفحة من الآية والكلمة', async () => {

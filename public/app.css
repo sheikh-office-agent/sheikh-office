@@ -189,17 +189,19 @@ table.tbl th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .mline {
   font-family: 'Amiri Quran', 'Noto Naskh Arabic', serif;
   font-size: 18px; line-height: 1.95; direction: rtl;
-  text-align: justify; text-align-last: justify;
+  text-align: justify; text-align-last: right;
   min-height: 1.95em;
 }
+.mline.short { text-align: center; text-align-last: center; }
+.mline.head { text-align: center; text-align-last: center; padding: 2px 0; }
 .mline.last { text-align: center; text-align-last: center; }
-.mline .dot { color: var(--gold); }
+.mline .ayah { margin: 0 2px 0 3px; }
 .surahband {
   font-family: 'Cairo', sans-serif; font-size: 11px; font-weight: 700; color: var(--green);
   background: #F4E7C6; border: 1px solid var(--gold); border-radius: 999px;
-  padding: 1px 8px; margin: 0 6px; white-space: nowrap; display: inline-block;
+  padding: 1px 10px; white-space: nowrap; display: inline-block;
 }
-.basmala { font-family: 'Amiri Quran', serif; font-size: 14px; color: var(--gold-deep); margin: 0 4px; white-space: nowrap; }
+.basmala { font-family: 'Amiri Quran', serif; font-size: 15px; color: var(--gold-deep); white-space: nowrap; }
 .juzchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .juzchips .chip { text-decoration: none; }
 

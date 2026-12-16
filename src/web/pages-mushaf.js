@@ -1,23 +1,24 @@
 import { shell, esc } from './layout.js';
 import { PAGE_COUNT, LINES_PER_PAGE, layoutLines, pageSummary } from '../services/mushaf.js';
 
-const BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
-
-function wordSpan(w) {
-  const band = w.surahStart
-    ? `<span class="surahband">سورة ${esc(w.surahName)}</span>${w.ayah === '1' && !['الفاتحة', 'التوبة'].includes(w.surahName) ? `<span class="basmala">${BASMALA}</span>` : ''}`
-    : '';
-  const ayah = w.ayahEnd ? `<span class="ayah">${esc(w.ayah)}</span>` : '';
-  return `${band}<span class="word" data-word="${esc(w.id)}" data-verse="${esc(w.verseKey)}">${esc(w.text)}</span>${ayah}`;
+function tokenHtml(t) {
+  if (t.kind === 'heading') {
+    return `<span class="surahband">سورة ${esc(t.text)}</span>${t.basmala ? ' <span class="basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</span>' : ''}`;
+  }
+  if (t.kind === 'ayah') return `<span class="ayah" data-verse="${esc(t.verseKey)}">${esc(t.text)}</span>`;
+  return `<span class="word" data-word="${esc(t.id)}" data-verse="${esc(t.verseKey)}">${esc(t.text)}</span>`;
 }
 
 export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabel, flash, error }) {
   const lines = layoutLines(verses);
   const summary = pageSummary(verses);
-  const lastFilled = lines.reduce((n, l, i) => (l.length ? i : n), 0);
-  const rows = lines.map((words, i) => `<div class="mline${i === lastFilled ? ' last' : ''}" data-line="${i + 1}">${
-    words.length ? words.map(wordSpan).join(' ') : '<span class="dot">۞</span>'
-  }</div>`).join('');
+  const lastFilled = lines.reduce((n, l, i) => (l.tokens.length ? i : n), 0);
+  const rows = lines.map((line, i) => {
+    const heading = line.tokens.length > 0 && line.tokens.every((t) => t.kind === 'heading');
+    const short = !heading && line.weight < line.target * 0.55;
+    const cls = ['mline', heading ? 'head' : '', short ? 'short' : '', i === lastFilled ? 'last' : ''].filter(Boolean).join(' ');
+    return `<div class="${cls}" data-line="${i + 1}">${line.tokens.map(tokenHtml).join(' ')}</div>`;
+  }).join('');
   return shell({
     title: `المصحف · صفحة ${page}`,
     user, active: '/mushaf',

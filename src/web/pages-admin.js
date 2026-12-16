@@ -46,7 +46,15 @@ export function adminHome({ user, groups, stats, pendingLate, recentAudit }) {
       </div>
       <div class="grid two">
       <div class="card">
-        <div class="head"><h2>المجموعات</h2><a class="btn small" href="/admin/audit">سجل المراجعة</a></div>
+        <div class="head"><h2>إدارة</h2></div>
+        <div class="actions" style="flex-wrap:wrap">
+          <a class="btn small" href="/admin/students">الطلاب</a>
+          <a class="btn small" href="/admin/groups">المجموعات والإشراف</a>
+          <a class="btn small" href="/admin/audit">سجل المراجعة</a>
+        </div>
+      </div>
+      <div class="card">
+        <div class="head"><h2>المجموعات</h2></div>
         <div class="list">${groups.map((g) => `<div class="item">
           <div class="grow"><div class="title">${esc(g.name || g.code)}</div>
             <div class="meta">${esc(g.code)} · ${esc(g.teacher_name)} · ${esc(g.student_count)} طالب · ${esc(g.department === 'women' ? 'قسم النساء' : 'قسم الرجال')}</div></div>

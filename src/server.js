@@ -12,6 +12,8 @@ import { saveDraft, approveRecitation, draftsForSession, assertCanRecord, ERROR_
 import { shell, esc, errorPage, loginPage, fmtNum } from './web/layout.js';
 import { sheikhHome, sessionPage, recitationPage, approvePage, studentFilePage } from './web/pages-sheikh.js';
 import { adminHome, auditPage, lateEditsPage, studentsListPage, guardianEntry, portalPage, mePage } from './web/pages-admin.js';
+import { adminStudentsPage, newStudentPage, studentEditPage, adminGroupsPage } from './web/pages-admin2.js';
+import { createStudent, updateStudent, changeStudentStatus, moveStudentGroup, createGroup, assignSupervisor, listGroupsWithTeachers, listTeachers, isAdmin } from './services/admin.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -367,6 +369,136 @@ app.post('/admin/late-edits/:id', async (req, res, next) => {
       }
     });
     res.redirect(`/admin/late-edits?ok=${encodeURIComponent(decision === 'approve' ? 'اتوافق واتطبق.' : 'الطلب اترفض.')}`);
+  } catch (err) { next(err); }
+});
+
+
+// ---------------------------------------------------------------- محطة ١: النواة الإدارية
+
+app.get('/admin/students', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'إدارة الطلاب للإدارة.');
+    const q = String(req.query.q || '').trim();
+    const group = String(req.query.group || '').trim();
+    const students = (await db.query(
+      `SELECT st.*, p.juz_completed, p.level_code, g.name AS group_name
+         FROM students st
+         LEFT JOIN student_progress p ON p.student_id = st.id
+         LEFT JOIN student_group_memberships m ON m.student_id = st.id AND m.ended_at IS NULL
+         LEFT JOIN groups g ON g.id = m.group_id
+        WHERE ($1 = '' OR st.full_name ILIKE '%'||$1||'%' OR st.file_no ILIKE '%'||$1||'%')
+          AND ($2 = '' OR m.group_id::text = $2)
+        ORDER BY st.file_no`,
+      [q, group],
+    )).rows.map((r) => ({ ...r, level_name: r.level_code ? levelName(r.level_code) : null }));
+    const groups = await listGroupsWithTeachers(db);
+    const f = flash(req);
+    send(res, adminStudentsPage({ user, students, groups, q, flash: f.ok, error: f.err }));
+  } catch (err) { next(err); }
+});
+
+app.get('/admin/students/new', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'إضافة الطلاب للإدارة.');
+    send(res, newStudentPage({ user, groups: await listGroupsWithTeachers(db), error: req.query.err }));
+  } catch (err) { next(err); }
+});
+
+app.post('/admin/students', async (req, res, next) => {
+  try {
+    const user = need(req);
+    const out = await db.transaction((tx) => createStudent(tx, {
+      actor: user, req,
+      fullName: req.body.full_name, birthDate: req.body.birth_date || null,
+      guardianName: req.body.guardian_name || null, guardianPhone: req.body.guardian_phone || null,
+      department: req.body.department, groupId: req.body.group_id || null,
+    }));
+    res.redirect(`/students/${out.student.id}/edit?ok=${encodeURIComponent(`الطالب اتضاف برقم ${out.student.file_no}، وكود ولي الأمر ${out.guardianCode}.`)}`);
+  } catch (err) { next(err); }
+});
+
+app.get('/students/:id/edit', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'تعديل ملف الطالب من لوحة الإدارة.');
+    const student = (await db.query('SELECT * FROM students WHERE id = $1', [req.params.id])).rows[0];
+    if (!student) throw new HttpError(404, 'الطالب مش موجود.');
+    const guardian = (await db.query('SELECT code FROM guardian_access_codes WHERE student_id = $1 AND is_active', [student.id])).rows[0];
+    const attendance = (await db.query(
+      `SELECT count(*) FILTER (WHERE status='present')::int AS present,
+              count(*) FILTER (WHERE status='absent')::int AS absent,
+              count(*) FILTER (WHERE status='late')::int AS late
+         FROM session_attendance WHERE student_id = $1`, [student.id])).rows[0];
+    const statusHistory = (await db.query(
+      'SELECT * FROM student_status_history WHERE student_id = $1 ORDER BY changed_at DESC LIMIT 6', [student.id])).rows;
+    const f = flash(req);
+    send(res, studentEditPage({ user, student, groups: await listGroupsWithTeachers(db), guardianCode: guardian?.code,
+      attendance, statusHistory, flash: f.ok, error: f.err }));
+  } catch (err) { next(err); }
+});
+
+app.post('/students/:id/edit', async (req, res, next) => {
+  try {
+    const user = need(req);
+    await db.transaction((tx) => updateStudent(tx, {
+      actor: user, req, studentId: req.params.id,
+      fullName: req.body.full_name, birthDate: req.body.birth_date || null,
+      guardianName: req.body.guardian_name, guardianPhone: req.body.guardian_phone,
+    }));
+    res.redirect(`/students/${req.params.id}/edit?ok=${encodeURIComponent('البيانات اتحدثت.')}`);
+  } catch (err) { next(err); }
+});
+
+app.post('/students/:id/move', async (req, res, next) => {
+  try {
+    const user = need(req);
+    const out = await db.transaction((tx) => moveStudentGroup(tx, {
+      actor: user, req, studentId: req.params.id, groupId: req.body.group_id, reason: req.body.reason,
+    }));
+    res.redirect(`/students/${req.params.id}/edit?ok=${encodeURIComponent(`اتنقل إلى ${out.group.name || out.group.code}.`)}`);
+  } catch (err) { next(err); }
+});
+
+app.post('/students/:id/status', async (req, res, next) => {
+  try {
+    const user = need(req);
+    await db.transaction((tx) => changeStudentStatus(tx, {
+      actor: user, req, studentId: req.params.id, status: req.body.status, reason: req.body.reason,
+    }));
+    res.redirect(`/students/${req.params.id}/edit?ok=${encodeURIComponent('الحالة اتغيرت.')}`);
+  } catch (err) { next(err); }
+});
+
+app.get('/admin/groups', async (req, res, next) => {
+  try {
+    const user = need(req);
+    if (!isAdminUser(user)) throw new HttpError(403, 'المجموعات للإدارة.');
+    const f = flash(req);
+    send(res, adminGroupsPage({ user, groups: await listGroupsWithTeachers(db), teachers: await listTeachers(db), flash: f.ok, error: f.err }));
+  } catch (err) { next(err); }
+});
+
+app.post('/admin/groups', async (req, res, next) => {
+  try {
+    const user = need(req);
+    const group = await db.transaction((tx) => createGroup(tx, {
+      actor: user, req, name: req.body.name, department: req.body.department,
+      teacherId: req.body.teacher_id || null, weekday: req.body.weekday,
+      startTime: req.body.start_time, endTime: req.body.end_time,
+    }));
+    res.redirect(`/admin/groups?ok=${encodeURIComponent(`المجموعة ${group.code} اتعملت.`)}`);
+  } catch (err) { next(err); }
+});
+
+app.post('/admin/groups/:id/supervisor', async (req, res, next) => {
+  try {
+    const user = need(req);
+    const out = await db.transaction((tx) => assignSupervisor(tx, {
+      actor: user, req, groupId: req.params.id, teacherId: req.body.teacher_id, reason: req.body.reason,
+    }));
+    res.redirect(`/admin/groups?ok=${encodeURIComponent(`الإشراف بقى لـ${out.teacher.full_name}.`)}`);
   } catch (err) { next(err); }
 });
 

@@ -16,28 +16,20 @@ export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabe
     const cls = ['mline', heading ? 'head' : ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-line="${i + 1}">${tokens.map(tokenHtml).join(' ')}</div>`;
   }).join('');
-  // تظبيط المقاس: كل سطر من الخمسة عشر يفضل سطر واحد على عرض الشاشة زي صفحة المصحف.
+  // الصفحة بتترسم بعرض طبيعي ثابت وبعدين بتتصغّر كلها لتدخل في عرض الشاشة، فمفيش سحب أفقي.
   const fitScript = `
 (function(){
   var frame=document.querySelector('.mushaf .frame.lines');
   if(!frame) return;
-  var lines=[].slice.call(frame.querySelectorAll('.mline'));
+  var inner=frame.querySelector('.page-inner');
+  if(!inner) return;
   function fit(){
-    frame.style.fontSize='';
-    lines.forEach(function(l){ l.style.whiteSpace='nowrap'; });
-    var size=parseFloat(getComputedStyle(frame).fontSize)||18;
-    frame.style.fontSize=size+'px';
-    for(var pass=0; pass<12; pass++){
-      var k=1;
-      lines.forEach(function(l){
-        if(!l.textContent.trim()) return;
-        var w=l.scrollWidth, c=l.clientWidth;
-        if(w>0&&c>0&&w>c) k=Math.min(k, (c-1)/w);
-      });
-      if(k>=0.999) break;
-      size=Math.max(4, size*k*0.99);
-      frame.style.fontSize=size+'px';
-    }
+    inner.style.transform='none';
+    var natural=inner.offsetWidth, height=inner.offsetHeight, avail=frame.clientWidth;
+    if(!natural||!avail) return;
+    var k=Math.min(1, (avail-2)/natural);
+    inner.style.transform='scale('+k+')';
+    frame.style.height=Math.round(height*k+16)+'px';
   }
   fit();
   window.addEventListener('resize', fit);
@@ -59,7 +51,7 @@ export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabe
           </div>
           <a class="btn small" href="/mushaf?page=${Math.min(PAGE_COUNT, page + 1)}" aria-label="التالي">›</a>
         </div>
-        <div class="frame lines">${rows}</div>
+        <div class="frame lines"><div class="page-inner">${rows}</div></div>
         <div class="attrib">النص القرآني من Quran Foundation Content API · مصحف المدينة ٦٠٤ صفحة · ١٥ سطرًا</div>
       </div>
       <div class="card">

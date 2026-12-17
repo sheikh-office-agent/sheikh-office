@@ -185,7 +185,7 @@ table.tbl th, table.tbl td { text-align: right; padding: 8px 6px; border-bottom:
 table.tbl th { color: var(--muted); font-weight: 600; font-size: 12px; }
 
 /* المصحف: ١٥ سطر منطقي في الصفحة، كل سطر بيتكسر طبيعي على عرض الشاشة */
-.mushaf .frame.lines { display: block; min-height: 0; padding: 10px 12px; overflow-x: auto; }
+.mushaf .frame.lines { display: block; min-height: 0; padding: 8px 6px; overflow-x: hidden; }
 .mline {
   font-family: 'Amiri Quran', 'Noto Naskh Arabic', serif;
   font-size: 18px; line-height: 1.95; direction: rtl;
@@ -206,7 +206,7 @@ table.tbl th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .juzchips .chip { text-decoration: none; }
 
 /* المصحف */
-.mushaf { background: #FCF8EF; border: 1px solid var(--gold); border-radius: 16px; padding: 12px; }
+.mushaf { background: #FCF8EF; border: 1px solid var(--gold); border-radius: 16px; padding: 8px; }
 .mushaf .frame {
   display: grid; grid-template-rows: repeat(15, minmax(0, 1fr));
   gap: 0; min-height: 380px; align-content: start;

@@ -76,7 +76,7 @@ export function shell({ title, user, active, body, script = '', wide = false, ba
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)} · ${esc(OFFICE)}</title>
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/app.css?v=20261217b">
 </head>
 <body>
 ${bare ? '' : `<header class="topbar${wide ? ' wide' : ''}"><div class="inner">

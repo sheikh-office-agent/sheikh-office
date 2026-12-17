@@ -26,7 +26,7 @@ export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabe
     frame.style.fontSize='';
     lines.forEach(function(l){ l.style.whiteSpace='nowrap'; });
     var size=parseFloat(getComputedStyle(frame).fontSize)||18;
-    for(var pass=0; pass<5; pass++){
+    for(var pass=0; pass<8; pass++){
       var k=1;
       lines.forEach(function(l){
         if(!l.textContent.trim()) return;
@@ -34,7 +34,7 @@ export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabe
         if(w>0&&c>0&&w>c) k=Math.min(k, (c-1)/w);
       });
       if(k>=0.999) break;
-      size=Math.max(9, size*k*0.98);
+      size=Math.max(6, size*k*0.98);
       frame.style.fontSize=size+'px';
     }
   }

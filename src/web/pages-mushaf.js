@@ -26,6 +26,7 @@ export function mushafPage({ user, verses, page, surahs, juz, backHref, backLabe
     frame.style.fontSize='';
     lines.forEach(function(l){ l.style.whiteSpace='nowrap'; });
     var size=parseFloat(getComputedStyle(frame).fontSize)||18;
+    frame.style.fontSize=size+'px';
     for(var pass=0; pass<12; pass++){
       var k=1;
       lines.forEach(function(l){

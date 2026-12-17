@@ -189,7 +189,7 @@ table.tbl th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .page-inner { display: inline-block; width: max-content; transform-origin: top right; font-size: 20px; }
 .mline {
   font-family: 'Amiri Quran', 'Noto Naskh Arabic', serif;
-  font-size: inherit; line-height: 1.95; direction: rtl;
+  font-size: inherit; line-height: 1.95; direction: rtl; white-space: nowrap;
   text-align: justify; text-align-last: right;
   min-height: 1.95em;
 }
